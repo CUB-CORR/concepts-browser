@@ -58,16 +58,15 @@
 				{#if (canEdit || canPublish) && !editing}
 					<Button
 						variant="ghost"
-						size="icon"
-						class="size-6"
+						size="sm"
+						class="text-foreground h-6 gap-1 px-1.5 text-xs"
 						title="Edit documentation"
-						aria-label="Edit documentation"
 						onclick={() => {
 							errorMsg = null;
 							editing = true;
 						}}
 					>
-						<PencilIcon class="size-3.5" />
+						<PencilIcon class="size-3.5" /> Edit
 					</Button>
 				{/if}
 			</span>
@@ -170,8 +169,7 @@
 
 				{#if !hasContent}
 					<p class="text-muted-foreground text-xs">
-						No documentation yet.{#if canEdit}
-							Use the pencil to add some.{/if}
+						No documentation yet.{#if canEdit}{" "}Use Edit to add some.{/if}
 					</p>
 				{/if}
 

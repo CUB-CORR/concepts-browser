@@ -97,6 +97,26 @@ function conceptBase(form: FormData): string {
 	return `/concept/id/${cid}`;
 }
 
+/** Save the concept's description when the name dialog changed it. It sits with the names
+ *  because both are concept-level labels shown together at the top of the page; the write is
+ *  the documentation PATCH, which no import or Notion pull overwrites for this field. Done
+ *  before the name write so a rename redirect never lands on a page with the old text. */
+async function saveDescription(
+	form: FormData,
+	base: string,
+	token: string | null,
+	fetch: typeof globalThis.fetch,
+) {
+	if (form.get("description_changed") !== "true") return null;
+	const description = String(form.get("description") ?? "").trim() || null;
+	try {
+		await api(`${base}/documentation`, { method: "PATCH", token, body: { description }, fetch });
+	} catch (err) {
+		return failFromApi(err);
+	}
+	return null;
+}
+
 export const actions: Actions = {
 	// Edit the concept's clinical documentation in place. The API enforces the capability
 	// split authoritatively (texts: can_edit, status: can_publish); the check here only
@@ -235,6 +255,10 @@ export const actions: Actions = {
 		const confirmGroup = form.get("confirm_group") === "true";
 		if (!identifier) return fail(400, { error: "The new name cannot be empty." });
 		if (!pointerId) return fail(400, { error: "The form did not say which name to retire." });
+		const descriptionFailed = await saveDescription(form, base, locals.token, fetch);
+		if (descriptionFailed) return descriptionFailed;
+		// Only the description changed: there is no name to add or retire.
+		if (form.get("name_changed") !== "true") return { success: true };
 
 		try {
 			await api<Pointer>(`${base}/pointers`, {
@@ -267,6 +291,45 @@ export const actions: Actions = {
 					error: `'${identifier}' now names this concept, but the old name could not be retired: ${err.message}`,
 				});
 			throw err;
+		}
+
+		const cid = form.get("cid");
+		redirect(
+			303,
+			`/concepts/tax/${encodeURIComponent(taxonomy)}/${encodeURIComponent(identifier)}?cid=${cid}`,
+		);
+	},
+
+	// Rewrite the name itself — only for a concept that was never published, whose name nobody
+	// can have used yet. One PATCH; the old spelling stops resolving. The API refuses it (409)
+	// once anything is published or for an imported name, and the dialog only offers it then.
+	renameInPlace: async ({ request, params, locals, fetch }) => {
+		if (!can(locals.user, "can_edit"))
+			return fail(403, { error: "Renaming requires the edit capability." });
+		const form = await request.formData();
+		const base = conceptBase(form);
+		const taxonomy = String(form.get("taxonomy") || params.taxonomy);
+		const identifier = String(form.get("identifier") ?? "").trim();
+		const displayName = String(form.get("display_name") ?? "").trim() || null;
+		const pointerId = Number(form.get("pointerId"));
+		const confirmGroup = form.get("confirm_group") === "true";
+		if (!identifier) return fail(400, { error: "The new name cannot be empty." });
+		if (!pointerId) return fail(400, { error: "The form did not say which name to rename." });
+		const descriptionFailed = await saveDescription(form, base, locals.token, fetch);
+		if (descriptionFailed) return descriptionFailed;
+		if (form.get("name_changed") !== "true") return { success: true };
+
+		try {
+			await api<Pointer>(`${base}/pointers/${pointerId}`, {
+				method: "PATCH",
+				token: locals.token,
+				body: { identifier, display_name: displayName, confirm_group: confirmGroup },
+				fetch,
+			});
+		} catch (err) {
+			if (err instanceof ApiError && err.nameExists)
+				return fail(409, { conflict: err.nameExists, values: { identifier, displayName } });
+			return failFromApi(err);
 		}
 
 		const cid = form.get("cid");

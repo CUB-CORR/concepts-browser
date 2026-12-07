@@ -469,7 +469,9 @@ class ConceptDetail(BaseModel):
 class DocumentationUpdate(BaseModel):
     """Partial update of a concept's documentation. Omitted fields keep their value; an
     explicit null clears one. Every text field needs `can_edit`; `doc_status` alone needs
-    `can_publish`."""
+    `can_publish`. `description` is the one-line summary shown under the concept's name and in
+    the concepts table; it is not versioned and no import or Notion pull writes it."""
+    description: str | None = None
     doc_clinical: str | None = None
     doc_implementation: str | None = None
     doc_caveats: str | None = None
@@ -747,6 +749,22 @@ class PointerCreate(BaseModel):
     )
     confirm_group: bool = Field(
         False, description="accept that this identifier will name more than one concept"
+    )
+
+
+class PointerRename(BaseModel):
+    """Edit a name in place.
+
+    `display_name` can change on any active name. `identifier` only while nothing can have
+    referenced it: the concept has never been published from any source and the name was
+    typed in the app (`origin=user`). Otherwise a rename adds a new name and retires the old
+    one, which keeps the old spelling resolving. Omitted fields keep their value; an explicit
+    null `display_name` clears it.
+    """
+    identifier: str | None = Field(None, min_length=1, max_length=128)
+    display_name: str | None = None
+    confirm_group: bool = Field(
+        False, description="accept that the new identifier will name more than one concept"
     )
 
 
