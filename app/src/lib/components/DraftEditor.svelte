@@ -21,6 +21,8 @@
 	import { pyTemplate } from "$lib/editor/template";
 	import { filePageHref } from "$lib/format";
 	import { toast } from "svelte-sonner";
+	import CopyIcon from "@lucide/svelte/icons/copy";
+	import CheckIcon from "@lucide/svelte/icons/check";
 	import SaveIcon from "@lucide/svelte/icons/save";
 	import UploadIcon from "@lucide/svelte/icons/upload";
 	import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
@@ -86,6 +88,15 @@
 		}
 	}
 
+	const draftRef = $derived(`${name}::draft${draft?.id}`);
+	let copied = $state(false);
+	async function copyRef() {
+		await navigator.clipboard.writeText(draftRef);
+		copied = true;
+		toast.success("Reference copied", { description: draftRef });
+		setTimeout(() => (copied = false), 1500);
+	}
+
 	function onResult(result: { type: string; data?: Record<string, unknown> }, okMsg: string) {
 		if (result.type === "success" || result.type === "redirect") {
 			serverErrors = null;
@@ -109,9 +120,17 @@
 		<Badge variant="outline" class="font-mono">{effectiveType}</Badge>
 		<span class="text-muted-foreground font-mono text-xs">{source}</span>
 		{#if isEdit}
-			<code class="text-muted-foreground ml-auto text-xs"
-				>?draft={draft!.id}</code
+			<!-- The form corr_vars takes (`add_variable("name::draft42")`), so it can be pasted as is. -->
+			<Button
+				variant="ghost"
+				size="sm"
+				class="text-muted-foreground ml-auto h-6 gap-1 px-1.5 font-mono text-xs"
+				title="Copy the draft reference for corr_vars"
+				onclick={copyRef}
 			>
+				{#if copied}<CheckIcon class="size-3" />{:else}<CopyIcon class="size-3" />{/if}
+				{draftRef}
+			</Button>
 		{/if}
 	</div>
 
