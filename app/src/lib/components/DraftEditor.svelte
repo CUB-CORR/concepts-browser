@@ -88,13 +88,15 @@
 		}
 	}
 
+	// The draft as corr_vars takes it: the bare reference, and the call it goes into.
 	const draftRef = $derived(`${name}::draft${draft?.id}`);
-	let copied = $state(false);
-	async function copyRef() {
-		await navigator.clipboard.writeText(draftRef);
-		copied = true;
-		toast.success("Reference copied", { description: draftRef });
-		setTimeout(() => (copied = false), 1500);
+	const draftCall = $derived(`cohort.add_variable("${draftRef}")`);
+	let copied = $state<string | null>(null);
+	async function copyText(text: string, label: string) {
+		await navigator.clipboard.writeText(text);
+		copied = text;
+		toast.success(`${label} copied`, { description: text });
+		setTimeout(() => (copied = copied === text ? null : copied), 1500);
 	}
 
 	function onResult(result: { type: string; data?: Record<string, unknown> }, okMsg: string) {
@@ -121,16 +123,32 @@
 		<span class="text-muted-foreground font-mono text-xs">{source}</span>
 		{#if isEdit}
 			<!-- The form corr_vars takes (`add_variable("name::draft42")`), so it can be pasted as is. -->
-			<Button
-				variant="ghost"
-				size="sm"
-				class="text-muted-foreground ml-auto h-6 gap-1 px-1.5 font-mono text-xs"
-				title="Copy the draft reference for corr_vars"
-				onclick={copyRef}
-			>
-				{#if copied}<CheckIcon class="size-3" />{:else}<CopyIcon class="size-3" />{/if}
-				{draftRef}
-			</Button>
+			<div class="ml-auto flex items-center gap-1">
+				<Button
+					variant="ghost"
+					size="sm"
+					class="text-muted-foreground h-6 gap-1 px-1.5 font-mono text-xs"
+					title="Copy the draft reference for corr_vars"
+					onclick={() => copyText(draftRef, "Reference")}
+				>
+					{#if copied === draftRef}<CheckIcon class="size-3" />{:else}<CopyIcon
+							class="size-3"
+						/>{/if}
+					{draftRef}
+				</Button>
+				<Button
+					variant="outline"
+					size="sm"
+					class="text-muted-foreground h-6 gap-1 px-1.5 text-xs"
+					title={`Copy ${draftCall}`}
+					onclick={() => copyText(draftCall, "Call")}
+				>
+					{#if copied === draftCall}<CheckIcon class="size-3" />{:else}<CopyIcon
+							class="size-3"
+						/>{/if}
+					add_variable
+				</Button>
+			</div>
 		{/if}
 	</div>
 
