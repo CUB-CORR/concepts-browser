@@ -21,6 +21,7 @@ from ..models import (
 from ..schema_registry import registry
 from ..schemas import (
     ConceptCreate,
+    ConceptUpdate,
     DocumentationUpdate,
     DraftCreate,
     DraftUpdate,
@@ -569,6 +570,23 @@ def publish_draft_by_id(
     return _publish_draft(
         db, concept_or_404(db, concept_id), draft_id, body, user, background
     )
+
+
+@router.patch("/concept/id/{concept_id}", summary="Edit a concept's description")
+def update_concept_by_id(
+    concept_id: int,
+    body: ConceptUpdate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_capability(CAN_EDIT)),
+):
+    """Change the concept's one-line description. It sits with the names rather than the
+    documentation: both are concept-level labels, edited together in the app."""
+    if not body.model_fields_set:
+        raise HTTPException(400, "Nothing to change: give a description")
+    concept = concept_or_404(db, concept_id)
+    concept.description = body.description
+    db.commit()
+    return {"id": concept.id, "description": concept.description}
 
 
 @router.patch("/concept/id/{concept_id}/documentation")

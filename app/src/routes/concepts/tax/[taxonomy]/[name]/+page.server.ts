@@ -98,9 +98,9 @@ function conceptBase(form: FormData): string {
 }
 
 /** Save the concept's description when the name dialog changed it. It sits with the names
- *  because both are concept-level labels shown together at the top of the page; the write is
- *  the documentation PATCH, which no import or Notion pull overwrites for this field. Done
- *  before the name write so a rename redirect never lands on a page with the old text. */
+ *  because both are concept-level labels shown together at the top of the page, and is written
+ *  through the concept's own PATCH, not the documentation. Done before the name write so a
+ *  rename redirect never lands on a page with the old text. */
 async function saveDescription(
 	form: FormData,
 	base: string,
@@ -110,7 +110,7 @@ async function saveDescription(
 	if (form.get("description_changed") !== "true") return null;
 	const description = String(form.get("description") ?? "").trim() || null;
 	try {
-		await api(`${base}/documentation`, { method: "PATCH", token, body: { description }, fetch });
+		await api(base, { method: "PATCH", token, body: { description }, fetch });
 	} catch (err) {
 		return failFromApi(err);
 	}

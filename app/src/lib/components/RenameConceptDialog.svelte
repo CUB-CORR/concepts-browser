@@ -164,7 +164,7 @@
 					name="description"
 					rows={2}
 					bind:value={description}
-					placeholder="One line, shown under the name and in the concepts table"
+					placeholder="One-line summary, shown under the name"
 				/>
 			</div>
 

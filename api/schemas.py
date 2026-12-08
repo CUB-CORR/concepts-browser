@@ -469,9 +469,7 @@ class ConceptDetail(BaseModel):
 class DocumentationUpdate(BaseModel):
     """Partial update of a concept's documentation. Omitted fields keep their value; an
     explicit null clears one. Every text field needs `can_edit`; `doc_status` alone needs
-    `can_publish`. `description` is the one-line summary shown under the concept's name and in
-    the concepts table; it is not versioned and no import or Notion pull writes it."""
-    description: str | None = None
+    `can_publish`."""
     doc_clinical: str | None = None
     doc_implementation: str | None = None
     doc_caveats: str | None = None
@@ -653,6 +651,14 @@ class ApiKeyCreate(BaseModel):
     expires_in_days: int | None = Field(default=None, gt=0, le=3650)
 
     _known_caps = field_validator("scopes")(_validate_capabilities)
+
+
+class ConceptUpdate(BaseModel):
+    """Edit a concept's own label. `description` is the one-line summary shown under the
+    concept's name (and in the concepts table's off-by-default Summary column): concept-level like the names, not part of the
+    documentation, not versioned, and written by no import or Notion pull. An explicit null
+    clears it. Needs `can_edit`."""
+    description: str | None = None
 
 
 class ConceptCreate(BaseModel):

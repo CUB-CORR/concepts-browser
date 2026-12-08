@@ -356,12 +356,16 @@ with TestClient(app) as c:
         db.get(Concept, fresh).deprecated_at = None
         db.commit()
 
-    # --- the description is editable, next to the documentation ---------------------------------
-    r = c.patch(f"/concept/id/{fresh}/documentation", json={"description": "Arterial lactate"})
+    # --- the description is a concept-level label, edited on the concept itself ----------------
+    r = c.patch(f"/concept/id/{fresh}", json={"description": "Arterial lactate"})
     assert r.status_code == 200 and r.json()["description"] == "Arterial lactate", r.text
     assert c.get(f"/concept/id/{fresh}").json()["description"] == "Arterial lactate"
-    r = c.patch(f"/concept/id/{fresh}/documentation", json={"description": None})
+    r = c.patch(f"/concept/id/{fresh}", json={"description": None})
     assert r.status_code == 200 and r.json()["description"] is None, r.text
+    assert c.patch(f"/concept/id/{fresh}", json={}).status_code == 400
+    # …and it is no longer part of the documentation update.
+    r = c.patch(f"/concept/id/{fresh}/documentation", json={"description": "x"})
+    assert r.status_code == 400, r.text
 
     # --- the gates --------------------------------------------------------------------------------
     with SessionLocal() as db:
@@ -388,7 +392,7 @@ with TestClient(app) as c:
         json={"identifier": "X01"},
     ).status_code == 403
     assert c.patch(
-        f"/concept/id/{solo}/documentation", headers=reader_h, json={"description": "x"}
+        f"/concept/id/{solo}", headers=reader_h, json={"description": "x"}
     ).status_code == 403
     # …reading is not gated beyond can_read
     assert c.get("/concepts/search?q=fenoterol", headers=reader_h).status_code == 200
