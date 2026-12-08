@@ -150,7 +150,16 @@
 			{#if (canEdit && !concept.deprecated_at) || issueHref}
 				<div class="flex flex-col gap-2">
 					{#if canEdit && !concept.deprecated_at}
-						<RenameConceptDialog {taxonomy} {name} pointerId={data.pointer?.id ?? null} />
+						<RenameConceptDialog
+							{taxonomy}
+							{name}
+							pointerId={data.pointer?.id ?? null}
+							currentDisplayName={data.pointer?.display_name ?? null}
+							currentDescription={data.concept.description}
+							inPlace={data.history.length === 0 &&
+								data.pointer?.origin === "user" &&
+								!data.pointer?.deprecated_at}
+						/>
 						<RequestDeprecationDialog
 							{name}
 							pointerId={data.pointer?.id ?? null}

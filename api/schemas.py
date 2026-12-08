@@ -653,6 +653,14 @@ class ApiKeyCreate(BaseModel):
     _known_caps = field_validator("scopes")(_validate_capabilities)
 
 
+class ConceptUpdate(BaseModel):
+    """Edit a concept's own label. `description` is the one-line summary shown under the
+    concept's name (and in the concepts table's off-by-default Summary column): concept-level like the names, not part of the
+    documentation, not versioned, and written by no import or Notion pull. An explicit null
+    clears it. Needs `can_edit`."""
+    description: str | None = None
+
+
 class ConceptCreate(BaseModel):
     # `name` is registered as the concept's identifier under `taxonomy` (default corr_v1);
     # `display_name` is stored on that taxonomy entry, not on the concept itself.
@@ -747,6 +755,22 @@ class PointerCreate(BaseModel):
     )
     confirm_group: bool = Field(
         False, description="accept that this identifier will name more than one concept"
+    )
+
+
+class PointerRename(BaseModel):
+    """Edit a name in place.
+
+    `display_name` can change on any active name. `identifier` only while nothing can have
+    referenced it: the concept has never been published from any source and the name was
+    typed in the app (`origin=user`). Otherwise a rename adds a new name and retires the old
+    one, which keeps the old spelling resolving. Omitted fields keep their value; an explicit
+    null `display_name` clears it.
+    """
+    identifier: str | None = Field(None, min_length=1, max_length=128)
+    display_name: str | None = None
+    confirm_group: bool = Field(
+        False, description="accept that the new identifier will name more than one concept"
     )
 
 

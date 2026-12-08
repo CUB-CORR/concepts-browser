@@ -301,8 +301,10 @@ preview a deployment's folder).
 
 Each concept carries editable clinical documentation: a clinical description, an
 implementation description, known caveats, and a workflow **status** label. It lives on the
-concept row and is edited straight from the concept page (pencil icon on the Documentation
-card). The prose fields need `can_edit`; changing the status needs `can_publish` (a plain
+concept row and is edited straight from the concept page (Edit on the Documentation card).
+The concept's one-line **description** is separate: it is edited with the names under *Edit
+name and description* (`PATCH /concept/id/{id}`), is never overwritten by the Notion sync,
+and is the place for a summary. The prose fields need `can_edit`; changing the status needs `can_publish` (a plain
 workflow flip, not tracked in the audit log). The API surface is
 `PATCH /concept/{taxonomy}/{name}/documentation`.
 

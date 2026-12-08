@@ -280,6 +280,93 @@ with TestClient(app) as c:
     )
     assert single["concept_id"] == fenoterol, single
 
+    # --- renaming in place, while nothing can have read the concept ----------------------------
+    fresh = concept("lactat_arterail", display_name="Lactate (art.)")
+    fresh_ptr = next(
+        n for n in c.get(f"/concept/id/{fresh}").json()["names"]
+        if n["identifier"] == "lactat_arterail"
+    )["id"]
+    r = c.patch(
+        f"/concept/id/{fresh}/pointers/{fresh_ptr}",
+        json={"identifier": "lactate_arterial", "display_name": "Lactate, arterial"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["identifier"] == "lactate_arterial", r.text
+    assert r.json()["id"] == fresh_ptr  # the same row, rewritten — not add-then-retire
+    # …so the misspelling is simply gone: it does not linger as a retired name.
+    assert c.get("/concept/corr_v1/lactat_arterail").status_code == 404
+    renamed = c.get("/concept/corr_v1/lactate_arterial").json()
+    assert [m["id"] for m in renamed] == [fresh], renamed
+    assert renamed[0]["display_name"] == "Lactate, arterial", renamed
+    assert [n["identifier"] for n in renamed[0]["names"]] == ["lactate_arterial"], renamed
+
+    # A draft is not a publication: still renamable in place.
+    r = c.post(
+        f"/concept/id/{fresh}/drafts",
+        json={"source": "cub_hdp", "empty": True, "type": "native_dynamic",
+              "json": nd("lactate")},
+    )
+    assert r.status_code == 201, r.text
+    fresh_draft = r.json()["id"]
+    r = c.patch(f"/concept/id/{fresh}/pointers/{fresh_ptr}", json={"display_name": None})
+    assert r.status_code == 200 and r.json()["display_name"] is None, r.text
+    assert r.json()["identifier"] == "lactate_arterial", r.text
+
+    # A taken name is the same 409 as adding one: a group is never formed by accident.
+    r = c.patch(f"/concept/id/{fresh}/pointers/{fresh_ptr}", json={"identifier": "fenoterol_inhaled"})
+    assert r.status_code == 409 and r.json()["detail"]["error"] == "name_exists", r.text
+    assert c.patch(f"/concept/id/{fresh}/pointers/{fresh_ptr}", json={}).status_code == 400
+
+    # An imported name is refused: the importer matches by name and would re-mint the old one.
+    with SessionLocal() as db:
+        from api.models import ConceptTaxonomy  # noqa: E402
+
+        db.get(ConceptTaxonomy, fresh_ptr).origin = "import"
+        db.commit()
+    r = c.patch(f"/concept/id/{fresh}/pointers/{fresh_ptr}", json={"identifier": "lac_art"})
+    assert r.status_code == 409 and r.json()["detail"]["error"] == "imported_name", r.text
+    # …but its display name is a label, which no import writes: that may change.
+    r = c.patch(f"/concept/id/{fresh}/pointers/{fresh_ptr}", json={"display_name": "Lactate"})
+    assert r.status_code == 200 and r.json()["display_name"] == "Lactate", r.text
+    with SessionLocal() as db:
+        db.get(ConceptTaxonomy, fresh_ptr).origin = "user"
+        db.commit()
+
+    # Once published, the name may be in somebody's code: add-then-retire only.
+    r = c.post(f"/concept/id/{fresh}/drafts/{fresh_draft}/publish", json={})
+    assert r.status_code == 200, r.text
+    r = c.patch(f"/concept/id/{fresh}/pointers/{fresh_ptr}", json={"identifier": "lac_art"})
+    assert r.status_code == 409 and r.json()["detail"]["error"] == "concept_published", r.text
+    # The display name stays editable, and re-sending the current identifier is not a rename.
+    r = c.patch(
+        f"/concept/id/{fresh}/pointers/{fresh_ptr}",
+        json={"identifier": "lactate_arterial", "display_name": "Lactate, arterial"},
+    )
+    assert r.status_code == 200 and r.json()["display_name"] == "Lactate, arterial", r.text
+
+    # A deprecated concept's names are frozen, display name included.
+    with SessionLocal() as db:
+        from api.models import Concept  # noqa: E402
+
+        db.get(Concept, fresh).deprecated_at = datetime.now(timezone.utc)
+        db.commit()
+    r = c.patch(f"/concept/id/{fresh}/pointers/{fresh_ptr}", json={"display_name": "X"})
+    assert r.status_code == 409 and r.json()["detail"]["error"] == "concept_deprecated", r.text
+    with SessionLocal() as db:
+        db.get(Concept, fresh).deprecated_at = None
+        db.commit()
+
+    # --- the description is a concept-level label, edited on the concept itself ----------------
+    r = c.patch(f"/concept/id/{fresh}", json={"description": "Arterial lactate"})
+    assert r.status_code == 200 and r.json()["description"] == "Arterial lactate", r.text
+    assert c.get(f"/concept/id/{fresh}").json()["description"] == "Arterial lactate"
+    r = c.patch(f"/concept/id/{fresh}", json={"description": None})
+    assert r.status_code == 200 and r.json()["description"] is None, r.text
+    assert c.patch(f"/concept/id/{fresh}", json={}).status_code == 400
+    # …and it is no longer part of the documentation update.
+    r = c.patch(f"/concept/id/{fresh}/documentation", json={"description": "x"})
+    assert r.status_code == 400, r.text
+
     # --- the gates --------------------------------------------------------------------------------
     with SessionLocal() as db:
         db.add(
@@ -299,6 +386,13 @@ with TestClient(app) as c:
     ).status_code == 403
     assert c.post(
         f"/concept/id/{fenoterol}/pointers/{fenoterol_atc}/deprecate", headers=reader_h, json={}
+    ).status_code == 403
+    assert c.patch(
+        f"/concept/id/{solo}/pointers/{fenoterol_atc}", headers=reader_h,
+        json={"identifier": "X01"},
+    ).status_code == 403
+    assert c.patch(
+        f"/concept/id/{solo}", headers=reader_h, json={"description": "x"}
     ).status_code == 403
     # …reading is not gated beyond can_read
     assert c.get("/concepts/search?q=fenoterol", headers=reader_h).status_code == 200
