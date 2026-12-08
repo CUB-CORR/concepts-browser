@@ -344,6 +344,18 @@ with TestClient(app) as c:
     )
     assert r.status_code == 200 and r.json()["display_name"] == "Lactate, arterial", r.text
 
+    # A deprecated concept's names are frozen, display name included.
+    with SessionLocal() as db:
+        from api.models import Concept  # noqa: E402
+
+        db.get(Concept, fresh).deprecated_at = datetime.now(timezone.utc)
+        db.commit()
+    r = c.patch(f"/concept/id/{fresh}/pointers/{fresh_ptr}", json={"display_name": "X"})
+    assert r.status_code == 409 and r.json()["detail"]["error"] == "concept_deprecated", r.text
+    with SessionLocal() as db:
+        db.get(Concept, fresh).deprecated_at = None
+        db.commit()
+
     # --- the description is editable, next to the documentation ---------------------------------
     r = c.patch(f"/concept/id/{fresh}/documentation", json={"description": "Arterial lactate"})
     assert r.status_code == 200 and r.json()["description"] == "Arterial lactate", r.text

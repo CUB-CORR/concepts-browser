@@ -191,8 +191,20 @@ def rename_pointer_in_place(
     imported name (`origin=import`): the importer matches concepts by name, so rewriting one
     would make the next import mint a duplicate concept under the old name. Both cases rename
     the usual way, by adding the new name and retiring the old one.
+
+    A deprecated concept is refused outright (409): it is retired, and its names are what old
+    links and code still resolve through.
     """
     concept = concept_or_404(db, concept_id)
+    if concept.deprecated_at is not None:
+        raise HTTPException(
+            409,
+            {
+                "error": "concept_deprecated",
+                "message": f"Concept #{concept.id} is deprecated; its names can no longer be "
+                "edited.",
+            },
+        )
     ct = db.get(ConceptTaxonomy, pointer_id)
     if ct is None or ct.concept_id != concept.id:
         raise HTTPException(404, f"Concept #{concept.id} has no pointer #{pointer_id}")
