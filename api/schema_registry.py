@@ -29,7 +29,7 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, ValidationError
 from referencing import Registry, Resource
 
 from .config import settings
@@ -38,6 +38,21 @@ log = logging.getLogger("concepts.schema")
 
 # Path marker separating the host part of an $id from its source/type segments.
 _SRC_MARKER = "/src/"
+
+
+def _message(err: ValidationError) -> str:
+    """The error's message, but for an object rule like ``anyOf: [{required: [drug]},
+    {required: [atc]}]`` name the fields ("needs drug or atc"): jsonschema's own message only
+    says the object "is not valid under any of the given schemas"."""
+    branches = err.validator_value
+    if (
+        err.validator in ("anyOf", "oneOf")
+        and isinstance(branches, list)
+        and branches
+        and all(isinstance(b, dict) and set(b) == {"required"} for b in branches)
+    ):
+        return "needs " + " or ".join(" + ".join(b["required"]) for b in branches)
+    return err.message
 
 
 @dataclass
@@ -187,7 +202,7 @@ class SchemaRegistry:
         errors = [
             {
                 "path": "/".join(str(p) for p in err.absolute_path) or "(root)",
-                "message": err.message,
+                "message": _message(err),
             }
             for err in sorted(validator.iter_errors(instance), key=lambda e: list(e.absolute_path))
         ]
