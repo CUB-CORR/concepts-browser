@@ -57,8 +57,8 @@ V2 = b"plz,state\n10117,BE\n10557,BE\n"
 V4 = b"plz,state\n10117,BE\n10557,BE\n13347,BE\n12043,BE\n"
 
 
-def snippet(uuid: str) -> str:
-    return f'def v(var, cohort):\n    return read_csv(getfile("{uuid}"))\n'
+def snippet(name: str, uuid: str) -> str:
+    return f'def {name}(var, cohort):\n    return read_csv(getfile("{uuid}"))\n'
 
 
 with TestClient(app) as c:
@@ -141,8 +141,8 @@ with TestClient(app) as c:
     ).status_code == 404
 
     # --- two concepts read it, one doesn't ------------------------------------------------------
-    assert publish("reader_a", snippet(uuid)) == 1
-    assert publish("reader_b", snippet(uuid)) == 1
+    assert publish("reader_a", snippet("reader_a", uuid)) == 1
+    assert publish("reader_b", snippet("reader_b", uuid)) == 1
     assert publish("bystander", None) == 1
 
     refs = c.get(f"/sources/cub_hdp/files/{uuid}/references").json()
@@ -218,7 +218,7 @@ with TestClient(app) as c:
         "/concept/corr_v1/bystander/drafts",
         json={
             "source": "cub_hdp", "empty": True, "type": "native_dynamic", "json": ND,
-            "code": snippet("11111111-2222-3333-4444-555555555555"),
+            "code": snippet("bystander", "11111111-2222-3333-4444-555555555555"),
         },
     ).json()
     assert bad["unresolved_files"] == ["11111111-2222-3333-4444-555555555555"], bad

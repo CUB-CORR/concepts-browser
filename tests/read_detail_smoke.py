@@ -91,7 +91,7 @@ with TestClient(app) as c:
     assert up.status_code == 201, up.text
     file_uuid = up.json()["uuid"]
 
-    CODE = f'def v(var, cohort):\n    return read_csv(getfile("{file_uuid}"))\n'
+    CODE = f'def lookup_var(var, cohort):\n    return read_csv(getfile("{file_uuid}"))\n'
     assert c.post("/concepts", json={"name": "lookup_var"}).status_code == 201
     draft = c.post(
         "/concept/corr_v1/lookup_var/drafts",
