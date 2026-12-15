@@ -3,6 +3,7 @@
 	import { Badge } from "$lib/components/ui/badge";
 	import * as Tooltip from "$lib/components/ui/tooltip";
 	import { cn } from "$lib/utils";
+	import { shapeBranches } from "$lib/schema/branches";
 	import CheckIcon from "@lucide/svelte/icons/check";
 	import XIcon from "@lucide/svelte/icons/x";
 	import type { JsonSchema } from "$lib/types";
@@ -42,9 +43,10 @@
 	// --- oneOf / anyOf branch resolution ---------------------------------------
 	// A union of shapes (e.g. `drug`: one name or a list of names) is shown as the branch the
 	// value has; both keywords are rendered the same way.
+	// A `oneOf`/`anyOf` next to `properties` is a rule on the object, not a shape (see
+	// $lib/schema/branches).
 	function branches(s: JsonSchema): JsonSchema[] | null {
-		const b = s.oneOf ?? s.anyOf;
-		return Array.isArray(b) && b.length ? b : null;
+		return shapeBranches(s);
 	}
 	function branchMatches(branch: JsonSchema, v: unknown): boolean {
 		const t = typeOf(branch);
