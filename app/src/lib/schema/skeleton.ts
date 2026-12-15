@@ -1,4 +1,5 @@
 import type { JsonSchema } from "$lib/types";
+import { shapeBranches } from "./branches";
 
 // Build a minimal config object that satisfies a leaf schema's required fields, so a brand-new
 // draft passes the API's create-time validation. Users fill in the rest in the form.
@@ -7,8 +8,8 @@ const typeOf = (s: JsonSchema): string =>
 
 function defaultFor(s: JsonSchema): unknown {
 	if (s.const !== undefined) return s.const;
-	const branches = s.oneOf ?? s.anyOf;
-	if (Array.isArray(branches) && branches.length) return defaultFor(branches[0]);
+	const branches = shapeBranches(s);
+	if (branches) return defaultFor(branches[0]);
 	if (s.enum?.length) return s.enum[0];
 	const t = typeOf(s);
 	if (t === "boolean") return false;

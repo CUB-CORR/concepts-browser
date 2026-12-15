@@ -5,8 +5,19 @@
     "description": "Medication variable from the CUB HDP source: the administrations of one or more canonical drugs (or every drug under an ATC prefix), optionally limited to some routes. Variables generated from the drug mapping are read-only; a hand-authored one (e.g. a drug class) is versioned like any other.",
     "type": "object",
     "required": [
-        "type",
-        "drug"
+        "type"
+    ],
+    "anyOf": [
+        {
+            "required": [
+                "drug"
+            ]
+        },
+        {
+            "required": [
+                "atc"
+            ]
+        }
     ],
     "additionalProperties": false,
     "properties": {

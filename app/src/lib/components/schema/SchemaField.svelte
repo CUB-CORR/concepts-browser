@@ -7,6 +7,7 @@
 	import { Button } from "$lib/components/ui/button";
 	import * as Select from "$lib/components/ui/select";
 	import { errorsForPath, type FieldError } from "$lib/schema/validate";
+	import { describeAlternatives, requiredAlternatives, shapeBranches } from "$lib/schema/branches";
 	import PlusIcon from "@lucide/svelte/icons/plus";
 	import XIcon from "@lucide/svelte/icons/x";
 	import type { JsonSchema } from "$lib/types";
@@ -33,7 +34,8 @@
 	const typeOf = (s: JsonSchema): string =>
 		Array.isArray(s.type) ? (s.type.find((t) => t !== "null") ?? "string") : (s.type ?? "");
 
-	const branches = $derived(schema.oneOf ?? schema.anyOf ?? []);
+	const branches = $derived(shapeBranches(schema) ?? []);
+	const alternatives = $derived(requiredAlternatives(schema));
 	const kind = $derived.by(() => {
 		if (schema.const !== undefined) return "const";
 		if (branches.length) return "oneOf";
@@ -268,6 +270,11 @@
 		<div class="flex flex-col gap-3">
 			{#if label}
 				<div class="text-muted-foreground text-xs font-semibold tracking-wide uppercase">{label}</div>
+			{/if}
+			{#if alternatives.length}
+				<p class="text-muted-foreground text-xs">
+					Needs {describeAlternatives(alternatives)}: add {alternatives.length > 1 ? "at least one" : "it"} below.
+				</p>
 			{/if}
 			{#each definedKeys.filter((k) => k in obj) as key (key)}
 				<Self

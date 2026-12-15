@@ -135,13 +135,15 @@ with TestClient(app) as c:
     r = c.post("/concepts", json={"name": "med_beta_blockers"})
     assert r.status_code == 201, r.text
     for good in ({"type": "medication", "drug": "x", "atc": ["C07A"]},
-                 {"type": "medication", "drug": "x", "route": "oral"}):
+                 {"type": "medication", "drug": "x", "route": "oral"},
+                 {"type": "medication", "atc": "C07A", "route": "oral"}):  # ATC alone
         r = c.post("/concept/corr_v1/med_beta_blockers/drafts", json={
             "source": "cub_hdp", "empty": True, "type": "medication", "json": good})
         assert r.status_code == 201, r.text
     for bad in ({"type": "medication", "drug": "x", "atc": "c07"},      # ATC is upper case
                 {"type": "medication", "drug": "x", "dose": 5},          # not a field
-                {"type": "medication", "route": "iv"}):                  # no drug
+                {"type": "medication", "route": "iv"},                   # neither drug nor ATC
+                {"type": "medication"}):
         r = c.post("/concept/corr_v1/med_beta_blockers/drafts", json={
             "source": "cub_hdp", "empty": True, "type": "medication", "json": bad})
         assert r.status_code == 400, (bad, r.text)
