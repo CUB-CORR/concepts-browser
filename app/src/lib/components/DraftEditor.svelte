@@ -76,6 +76,20 @@
 	let notifyUsers = $state(false);
 
 	const clientErrors = $derived(schema ? validate(schema, def) : []);
+
+	// A quick look for `def <name>(…var…cohort…)` at the top level, so a renamed or reshaped
+	// function is flagged while typing. Only a hint: the API's check on save is the real one, and
+	// it also accepts the concept's other names, which this page does not know.
+	const pyHint = $derived.by(() => {
+		if (!py.trim()) return null;
+		const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+		const sig = new RegExp(`^def\\s+${escaped}\\s*\\(([^)]*)\\)`, "m").exec(py);
+		if (!sig) return `No top-level def ${name}(var, cohort) found: corr_vars looks the function up by the concept's name.`;
+		if (!/\bvar\b/.test(sig[1]) || !/\bcohort\b/.test(sig[1]))
+			return `def ${name}(…) should take var and cohort: corr_vars calls it as ${name}(var=…, cohort=…).`;
+		return null;
+	});
+
 	const jsonString = $derived(JSON.stringify(def));
 
 	let jsonRaw = $state(untrack(() => JSON.stringify(draft?.json ?? {}, null, 2)));
@@ -235,6 +249,9 @@
 		</div>
 		<AttachedFiles {files} {source} />
 		<CodeEditor bind:this={code} bind:value={py} language="python" {source} />
+		{#if pyHint}
+			<p class="text-xs text-amber-700 dark:text-amber-400">{pyHint}</p>
+		{/if}
 	</div>
 
 	<div class="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_180px]">

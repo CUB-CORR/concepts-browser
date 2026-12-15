@@ -53,26 +53,6 @@
 				if (model) unbind = bindPythonSurface(model, source);
 			}
 
-			// Lock the `def …` signature (line 1) and the final `return …` line; only the
-			// body in between stays editable.
-			if (!readOnly && language === "python") {
-				try {
-					const { constrainedEditor } = await import("constrained-editor-plugin");
-					const model = editor.getModel();
-					const lines = model.getLineCount();
-					if (lines >= 3) {
-						const c = constrainedEditor(monaco);
-						c.initializeIn(editor);
-						const lastBody = lines - 1;
-						c.addRestrictionsTo(model, [
-							{ range: [2, 1, lastBody, model.getLineMaxColumn(lastBody)], allowMultiline: true, label: "body" },
-						]);
-					}
-				} catch {
-					// constrained editor is best-effort; a plain editor still works.
-				}
-			}
-
 			editor.onDidChangeModelContent(() => {
 				applying = true;
 				value = editor.getValue();

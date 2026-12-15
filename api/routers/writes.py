@@ -4,7 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from .. import audit, mailer, services
+from .. import audit, mailer, pyfunc, services
 from ..config import settings
 from ..db import get_db
 from ..deps import get_current_user, has_capability, require_capability
@@ -17,6 +17,7 @@ from ..models import (
     Source,
     Taxonomy,
     User,
+    _utcnow,
 )
 from ..schema_registry import registry
 from ..schemas import (
@@ -97,6 +98,40 @@ def _validate_or_400(source_key: str, type_: str, definition: dict) -> tuple[str
             },
         )
     return ("passed", result.report()) if result.governed else ("skipped", None)
+
+
+def _concept_names(db: Session, concept: Concept) -> set[str]:
+    """The names a concept's ``py`` function may carry: every name it holds now.
+
+    Every taxonomy and aliases included, not just the primary name. A draft belongs to the
+    concept, not to one of its pointers (the editor is reached through whichever name the
+    author followed, and seeds the template with that name), and corr_vars looks the function
+    up by the name the variable was requested under, which can be any of them. Deprecated names
+    do not count: a snippet still named after a retired name is exactly what a save should
+    catch. A concept with no active name at all falls back to every name it ever held.
+    """
+    now = _utcnow()
+    held = select(ConceptTaxonomy.identifier).where(ConceptTaxonomy.concept_id == concept.id)
+    active = set(db.scalars(held.where(services.pointer_active_at(now))))
+    return active or set(db.scalars(held))
+
+
+def _check_py_or_400(db: Session, concept: Concept, code: str | None) -> None:
+    """Refuse a snippet corr_vars could not call: it must parse and define a top-level function
+    named after the concept that takes ``var`` and ``cohort`` (see ``api/pyfunc.py``).
+
+    The error has the shape of a schema failure (``errors: [{path, message}]``), which is what
+    the draft editor already lists inline.
+    """
+    problems = pyfunc.entry_point_errors(code, _concept_names(db, concept))
+    if problems:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "error": "invalid_py_function",
+                "errors": [{"path": "py", "message": m} for m in problems],
+            },
+        )
 
 
 @router.post("/concepts", status_code=201)
@@ -305,6 +340,11 @@ def _create_draft(db: Session, concept: Concept, body: DraftCreate, user: User) 
         code = body.code if body.code is not None else prior.python_code
 
     vstatus, vreport = _validate_or_400(source.key, typ, definition)
+    # Only a snippet the caller sent is checked here. One copied from the published version is
+    # checked at publish instead: refusing the copy would leave no draft to fix it in (e.g. a
+    # snippet still named after a name the concept has since dropped).
+    if body.code is not None:
+        _check_py_or_400(db, concept, code)
 
     d = Config(
         concept_id=concept.id,
@@ -346,6 +386,8 @@ def _update_draft(
     db: Session, concept: Concept, draft_id: int, body: DraftUpdate, user: User
 ) -> dict:
     d = _draft_or_404(db, concept, draft_id)
+    if body.code is not None:
+        _check_py_or_400(db, concept, body.code)
 
     if body.type is not None:
         d.type = body.type
@@ -398,6 +440,9 @@ def _publish_draft(
     d.validation_status, d.validation_report = _validate_or_400(
         source.key, d.type, d.json_def
     )
+    # Same for the snippet: a draft created by copying was never checked, and the concept's
+    # names may have changed since the last save.
+    _check_py_or_400(db, concept, d.python_code)
 
     # Final re-pin, and the one place an unresolved file reference is fatal. A draft may name a
     # uuid that does not exist — it is being written, and the file may not be uploaded yet. A
