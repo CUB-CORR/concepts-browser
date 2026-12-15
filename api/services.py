@@ -7,6 +7,7 @@ reads are computed in one place (`sync_config_file_refs`).
 """
 import logging
 import uuid as uuidlib
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from urllib.parse import quote
@@ -16,7 +17,7 @@ from sqlalchemy import Row, and_, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from . import files as blobstore
-from . import pyrefs
+from . import pyname, pyrefs
 from .config import settings
 from .models import (
     FILE_REF_GETFILE,
@@ -1202,9 +1203,21 @@ def store_file_version(
 
 
 def build_sources_payload(
-    db: Session, concept: Concept, configs: list[Config], *, detail: bool = True
+    db: Session,
+    concept: Concept,
+    configs: list[Config],
+    *,
+    detail: bool = True,
+    served_as: str | None = None,
+    names: Iterable[str] = (),
 ) -> dict:
     """Assemble the {source_key: {json, py, files, version_info}} response block.
+
+    `served_as` is the name the concept is being read under and `names` every name it has in
+    that taxonomy: a snippet whose top-level function carries one of the other names is served
+    with that function renamed to `served_as`, because corr-vars looks the function up by the
+    name it asked for. Only the response changes — the stored row, and so every version and
+    hash, stays as published. See `api/pyname.py`.
 
     `detail=False` is a caller holding `can_read` but not `can_read_detail`: the JSON definition
     and the file manifest still come through (that is the browsing the capability is meant to
@@ -1228,7 +1241,7 @@ def build_sources_payload(
             authors[c.created_by] = u.username if u else None
         out[src.key] = {
             "json": c.json_def,
-            "py": c.python_code if detail else None,
+            "py": pyname.rename_function(c.python_code, served_as, names) if detail else None,
             "py_locked": (not detail) and bool(c.python_code),
             # The data files this version's `py` reads, at the versions it pins. This is the
             # manifest a client pre-downloads from before it runs the snippet: `uuid` is what

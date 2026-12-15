@@ -134,19 +134,29 @@ def build_detail(
         configs = [c for c in configs if c.source_id != d.source_id] + [d]
 
     served = max((c.version_no for c in configs if c.version_no is not None), default=None)
+    names = services.concept_taxonomy_entries(db, concept.id)
     payload = {
         "id": concept.id,
         "taxonomy": taxonomy,
         "name": pointer.identifier if pointer is not None else None,
         "display_name": pointer.display_name if pointer is not None else None,
         "description": concept.description,
-        "names": services.concept_taxonomy_entries(db, concept.id),
+        "names": names,
         "pointer": services.pointer_info(pointer) if pointer is not None else None,
         "deprecated_at": concept.deprecated_at,
         "successor_id": services.final_successor(db, concept),
         "version": services.current_concept_version(db, concept.id),
         "requested": {"v": sel.v, "date": sel.date, "draft": sel.draft},
-        "sources": services.build_sources_payload(db, concept, configs, detail=detail),
+        # A snippet's function is served under the name the concept was read through, not
+        # the one it was authored under: corr-vars looks it up by the name it requested.
+        "sources": services.build_sources_payload(
+            db,
+            concept,
+            configs,
+            detail=detail,
+            served_as=pointer.identifier if pointer is not None else None,
+            names=[n["identifier"] for n in names if n["taxonomy"] == taxonomy],
+        ),
         "doc_clinical": concept.doc_clinical,
         "doc_implementation": concept.doc_implementation,
         "doc_caveats": concept.doc_caveats,
