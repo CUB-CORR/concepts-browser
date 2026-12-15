@@ -2,7 +2,8 @@
 	import Self from "./SchemaView.svelte";
 	import { Badge } from "$lib/components/ui/badge";
 	import * as Tooltip from "$lib/components/ui/tooltip";
-	import { cn } from "$lib/utils";
+	import { cn, withDate } from "$lib/utils";
+	import { page } from "$app/state";
 	import CheckIcon from "@lucide/svelte/icons/check";
 	import XIcon from "@lucide/svelte/icons/x";
 	import type { JsonSchema } from "$lib/types";
@@ -38,6 +39,25 @@
 	});
 
 	const childPointer = (k: string | number) => `${pointer}/${k}`;
+
+	// --- required concepts -----------------------------------------------------
+	// `requires` names the concepts a definition is computed from: a list of names, or
+	// `{alias: {template: name, …}}`. Either way the name is a bare one, read in the default
+	// taxonomy whatever taxonomy this page was reached through (corr-vars resolves a
+	// dependency at the cohort default) — so it can link to that concept's page.
+	const REQUIRES_TAXONOMY = "corr_v1";
+	const requiresList = $derived(/^\/requires(\/oneOf)?$/.test(pointer));
+	const requiresTemplate = $derived(/^\/requires(\/oneOf)?\/[^/]+\/template$/.test(pointer));
+
+	/** The page of a required concept, or null for a value that cannot be a name. Whether the
+	 *  name resolves is not known here; one that does not lands on the concept page's 404. */
+	function requiredHref(ref: unknown): string | null {
+		if (typeof ref !== "string" || !ref.trim()) return null;
+		return withDate(
+			`/concepts/tax/${REQUIRES_TAXONOMY}/${encodeURIComponent(ref)}`,
+			page.url.searchParams.get("date"),
+		);
+	}
 
 	// --- oneOf branch resolution -----------------------------------------------
 	function branchMatches(branch: JsonSchema, v: unknown): boolean {
@@ -123,6 +143,16 @@
 		</Tooltip.Root>
 	{:else}
 		<span class={cls}>{text}</span>
+	{/if}
+{/snippet}
+
+<!-- A required concept's name, linked to its page; plain code when it cannot be a name. -->
+{#snippet conceptRef(ref: unknown)}
+	{@const href = requiredHref(ref)}
+	{#if href}
+		<a {href} class="font-mono text-xs text-foreground underline underline-offset-2">{ref}</a>
+	{:else}
+		<code class="font-mono text-xs text-foreground">{String(ref)}</code>
 	{/if}
 {/snippet}
 
@@ -227,7 +257,9 @@
 				<Badge variant="secondary">{String(value)}</Badge>
 
 			{:else if kind === "string"}
-				{#if schema?.pattern || (typeof value === "string" && value.startsWith("!"))}
+				{#if requiresTemplate}
+					{@render conceptRef(value)}
+				{:else if schema?.pattern || (typeof value === "string" && value.startsWith("!"))}
 					<code class="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground"
 						>{value}</code
 					>
@@ -252,7 +284,11 @@
 						{#each value as unknown[] as item, i (i)}
 							<li class="flex items-start gap-1.5 text-xs">
 								<span class="text-muted-foreground select-none">·</span>
-								<code class="font-mono text-foreground">{String(item)}</code>
+								{#if requiresList}
+									{@render conceptRef(item)}
+								{:else}
+									<code class="font-mono text-foreground">{String(item)}</code>
+								{/if}
 							</li>
 						{/each}
 					</ul>
