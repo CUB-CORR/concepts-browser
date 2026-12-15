@@ -257,9 +257,8 @@ def list_concepts(
                 ),
                 "types": sorted({c.type for c in configs}),
                 # A concept is read-only when its single configured source is auto-generated
-                # (medication/laboratory) — the list italicizes these.
-                "read_only": len(configs) == 1
-                and configs[0].type in settings.auto_generated_types,
+                # (an imported medication/laboratory) — the list italicizes these.
+                "read_only": len(configs) == 1 and services.is_auto_generated(configs[0]),
                 "pointer_id": ct.id,
                 "relationship": ct.relationship,
                 "origin": ct.origin,
@@ -732,8 +731,7 @@ def concepts_table(
                     {source_keys[c.source_id] for c in configs if c.source_id in source_keys}
                 ),
                 "types": sorted({c.type for c in configs}),
-                "read_only": len(configs) == 1
-                and configs[0].type in settings.auto_generated_types,
+                "read_only": len(configs) == 1 and services.is_auto_generated(configs[0]),
                 "pointer_id": ct.id,
                 "relationship": ct.relationship,
                 "origin": ct.origin,

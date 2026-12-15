@@ -12,7 +12,7 @@ from datetime import datetime
 from urllib.parse import quote
 
 from fastapi import HTTPException
-from sqlalchemy import Row, and_, delete, func, or_, select
+from sqlalchemy import ColumnElement, Row, and_, delete, false, func, or_, select
 from sqlalchemy.orm import Session
 
 from . import files as blobstore
@@ -20,6 +20,7 @@ from . import pyrefs
 from .config import settings
 from .models import (
     FILE_REF_GETFILE,
+    ORIGIN_IMPORT,
     RELATIONSHIP_ALIAS,
     Blob,
     Concept,
@@ -453,6 +454,50 @@ def current_concept_version(db: Session, concept_id: int) -> int | None:
     )
 
 
+def is_auto_generated(config: Config | Row) -> bool:
+    """Whether a config is one of the generated (auto-mapped) variables, and so read-only.
+
+    The type alone does not say so: `medication` and `laboratory` are also ordinary types an
+    author may write by hand (a drug *class* such as ``med_vasopressors`` is a list of drugs,
+    which no mapping file generates). What the generator wrote carries ``origin='import'``;
+    a version published in the app carries ``origin='user'`` and is as editable as any other.
+    """
+    return config.type in settings.auto_generated_types and config.origin == ORIGIN_IMPORT
+
+
+def auto_generated_clause() -> ColumnElement[bool]:
+    """`is_auto_generated` as a SQL condition on `Config`, for queries that filter on it."""
+    if not settings.auto_generated_types:
+        return false()
+    return and_(Config.type.in_(settings.auto_generated_types), Config.origin == ORIGIN_IMPORT)
+
+
+def refuse_auto_generated_name(
+    db: Session, taxonomy_key: str, identifier: str, concept_ids: set[int]
+) -> None:
+    """409 when `identifier` names an auto-generated variable in the import's key taxonomy.
+
+    The generator resolves its variables by name in that taxonomy and skips any name that
+    points at more than one concept, so a hand-made concept grouped under a generated name
+    would silently freeze the generated variable. Grouping is otherwise legitimate and is
+    still allowed everywhere else (an ATC code covering several substances).
+    """
+    if taxonomy_key != settings.default_taxonomy or not concept_ids:
+        return
+    held = db.scalar(
+        select(Config.type)
+        .where(Config.concept_id.in_(concept_ids), Config.status == "published")
+        .where(auto_generated_clause())
+        .limit(1)
+    )
+    if held is not None:
+        raise HTTPException(
+            409,
+            f"'{identifier}' is the name of an auto-generated {held} variable in "
+            f"'{taxonomy_key}' and cannot be reused; pick another name.",
+        )
+
+
 def latest_published_for_source(
     db: Session, concept_id: int, source_id: int
 ) -> Config | None:
@@ -515,9 +560,9 @@ def latest_published_index(
     fetch, instead of a subquery per concept. Used by the concepts list, which otherwise
     scales as N queries in the number of concepts.
 
-    Selects only the columns the list renders (``source_id``, ``version_no``, ``type``) rather
-    than whole ``Config`` rows, so the large ``json``/``py`` payloads are never read or
-    deserialized. Each returned row exposes those three attributes.
+    Selects only the columns the list renders (``source_id``, ``version_no``, ``type``,
+    ``origin``) rather than whole ``Config`` rows, so the large ``json``/``py`` payloads are
+    never read or deserialized. Each returned row exposes those attributes.
 
     ``concept_ids`` narrows the batch to one page of a paginated list; an empty list means
     "no concepts asked for" and short-circuits.
@@ -546,6 +591,7 @@ def latest_published_index(
             Config.source_id,
             Config.version_no,
             Config.type,
+            Config.origin,
         )
         .join(
             mv,
@@ -942,9 +988,7 @@ def configs_referencing_file(db: Session, file_id: int) -> list[Config]:
                 Config.status == "published",
                 SourceFileVersion.file_id == file_id,
                 Concept.deprecated_at.is_(None),
-                Config.type.not_in(settings.auto_generated_types)
-                if settings.auto_generated_types
-                else True,
+                ~auto_generated_clause(),
             )
             .distinct()
             .order_by(Config.id)
@@ -1251,7 +1295,8 @@ def build_sources_payload(
                 "type": c.type,
                 # Auto-generated (medication/laboratory) configs are read-only: not editable
                 # or versioned through the browser. The frontend hides the draft/edit UI.
-                "read_only": c.type in settings.auto_generated_types,
+                # A hand-authored config of the same type is not (see `is_auto_generated`).
+                "read_only": is_auto_generated(c),
                 "change_type": c.change_type,
                 "message": c.message,
                 "author": authors[c.created_by],

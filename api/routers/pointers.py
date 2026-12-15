@@ -62,6 +62,9 @@ def _refuse_taken_name(
         raise HTTPException(
             409, f"Concept #{concept_id} is already named '{identifier}' in '{taxonomy_key}'."
         )
+    services.refuse_auto_generated_name(
+        db, taxonomy_key, identifier, {ct.concept_id for ct in active}
+    )
     if active and not confirm_group:
         raise HTTPException(
             409,

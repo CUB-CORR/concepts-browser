@@ -2,7 +2,7 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://corr.charite.de/corr-vars/src/cub_hdp/medication/schema.json",
     "title": "CUB_HDP Medication Schema",
-    "description": "Auto-generated medication variable from the CUB HDP source. Derived from the drug mapping and not editable or versioned here.",
+    "description": "Medication variable from the CUB HDP source: the administrations of one or more canonical drugs (or every drug under an ATC prefix), optionally limited to some routes. Variables generated from the drug mapping are read-only; a hand-authored one (e.g. a drug class) is versioned like any other.",
     "type": "object",
     "required": [
         "type",
@@ -15,8 +15,48 @@
             "const": "medication"
         },
         "drug": {
-            "type": "string",
-            "description": "The canonical drug name (optionally suffixed with a specific ingredient as 'drug:ingredient')"
+            "description": "The canonical drug name (optionally suffixed with a specific ingredient as 'drug:ingredient')",
+            "anyOf": [
+                {
+                    "type": "string"
+                },
+                {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            ]
+        },
+        "atc": {
+            "description": "The ATC code allowing any tree depth (uppercase letters and digits)",
+            "anyOf": [
+                {
+                    "type": "string",
+                    "pattern": "^[A-Z0-9]+$"
+                },
+                {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "pattern": "^[A-Z0-9]+$"
+                    }
+                }
+            ]
+        },
+        "route": {
+            "description": "The route of administration",
+            "anyOf": [
+                {
+                    "type": "string"
+                },
+                {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            ]
         }
     }
 }

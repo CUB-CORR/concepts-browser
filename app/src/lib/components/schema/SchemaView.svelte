@@ -26,7 +26,7 @@
 	const kind = $derived.by((): string => {
 		if (schema === null) return "raw";
 		if (schema.const !== undefined) return "const";
-		if (Array.isArray(schema.oneOf)) return "oneOf";
+		if (branches(schema)) return "oneOf";
 		const t = typeOf(schema);
 		if (t === "boolean") return "boolean";
 		if (t === "integer" || t === "number") return "number";
@@ -39,19 +39,29 @@
 
 	const childPointer = (k: string | number) => `${pointer}/${k}`;
 
-	// --- oneOf branch resolution -----------------------------------------------
+	// --- oneOf / anyOf branch resolution ---------------------------------------
+	// A union of shapes (e.g. `drug`: one name or a list of names) is shown as the branch the
+	// value has; both keywords are rendered the same way.
+	function branches(s: JsonSchema): JsonSchema[] | null {
+		const b = s.oneOf ?? s.anyOf;
+		return Array.isArray(b) && b.length ? b : null;
+	}
 	function branchMatches(branch: JsonSchema, v: unknown): boolean {
 		const t = typeOf(branch);
 		if (t === "array") return Array.isArray(v);
 		if (t === "object") return typeof v === "object" && v !== null && !Array.isArray(v);
+		if (t === "string") return typeof v === "string";
+		if (t === "integer" || t === "number") return typeof v === "number";
+		if (t === "boolean") return typeof v === "boolean";
 		return false;
 	}
 
 	const resolvedBranch = $derived.by((): JsonSchema | null => {
-		if (schema === null || !Array.isArray(schema.oneOf)) return null;
-		return (
-			schema.oneOf.find((b) => branchMatches(b, value as unknown)) ?? schema.oneOf[0] ?? null
-		);
+		const all = schema === null ? null : branches(schema);
+		if (schema === null || all === null) return null;
+		const b = all.find((x) => branchMatches(x, value as unknown)) ?? all[0];
+		// The branch inherits the union's description, which is where schemas put it.
+		return { ...b, description: b.description ?? schema.description };
 	});
 
 	// --- map schema ------------------------------------------------------------

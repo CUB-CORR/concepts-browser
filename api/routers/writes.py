@@ -120,6 +120,7 @@ def create_concept(
 
     existing = services.resolve_pointers(db, taxonomy_key, body.name)
     active = [(ct, c) for ct, c in existing if ct.deprecated_at is None]
+    services.refuse_auto_generated_name(db, taxonomy_key, body.name, {c.id for _, c in active})
     if active and not body.confirm_group:
         raise HTTPException(
             409,
@@ -266,18 +267,14 @@ def _create_draft(db: Session, concept: Concept, body: DraftCreate, user: User) 
     prior = services.latest_published_for_source(db, concept.id, source.id)
 
     # Auto-generated (medication/laboratory) variables are read-only: they're regenerated
-    # from mapping files on every import and carry no editable history. Refuse both editing
-    # an existing one and minting a new config of an auto-generated type.
-    if prior is not None and prior.type in settings.auto_generated_types:
+    # from mapping files on every import and carry no editable history. A hand-authored
+    # config of the same type (a drug class such as `med_vasopressors`) is an ordinary
+    # definition, so the refusal keys on who wrote the prior version, not on its type.
+    if prior is not None and services.is_auto_generated(prior):
         raise HTTPException(
             409,
             f"Concept #{concept.id} is an auto-generated {prior.type} variable and cannot "
             f"be edited.",
-        )
-    if body.type in settings.auto_generated_types:
-        raise HTTPException(
-            400,
-            f"Type '{body.type}' is auto-generated and cannot be authored manually.",
         )
 
     if body.empty:

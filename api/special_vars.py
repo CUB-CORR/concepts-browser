@@ -11,7 +11,7 @@ The contract is one function, ``load_special_variables()``, returning two maps:
 
 * ``variables``  — ``{variable_name: definition}``, merged into the authored ``vars.json``
   entries and imported the same way. ``settings.auto_generated_types`` decides which of them
-  are read-only in the browser.
+  are read-only in the browser (a hand-authored variable of the same type stays editable).
 * ``pointers``   — ``{variable_name: {taxonomy_key: [identifier, …]}}``, extra taxonomy names
   the importer maintains for that variable (e.g. its ATC codes). The importer owns these rows:
   it adds what upstream lists, retires what upstream dropped, and never touches a name a user
