@@ -7,7 +7,8 @@ const typeOf = (s: JsonSchema): string =>
 
 function defaultFor(s: JsonSchema): unknown {
 	if (s.const !== undefined) return s.const;
-	if (Array.isArray(s.oneOf) && s.oneOf.length) return defaultFor(s.oneOf[0]);
+	const branches = s.oneOf ?? s.anyOf;
+	if (Array.isArray(branches) && branches.length) return defaultFor(branches[0]);
 	if (s.enum?.length) return s.enum[0];
 	const t = typeOf(s);
 	if (t === "boolean") return false;

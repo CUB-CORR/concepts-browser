@@ -2,7 +2,7 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://corr.charite.de/corr-vars/src/cub_hdp/laboratory/schema.json",
     "title": "CUB_HDP Laboratory Schema",
-    "description": "Auto-generated laboratory variable from the CUB HDP source. Derived from the lab mapping and not editable or versioned here.",
+    "description": "Laboratory variable from the CUB HDP source: the results of one or more canonical laboratory concepts. Variables generated from the lab mapping are read-only; a hand-authored one is versioned like any other.",
     "type": "object",
     "required": [
         "type",
@@ -15,8 +15,18 @@
             "const": "laboratory"
         },
         "lab": {
-            "type": "string",
-            "description": "The canonical laboratory concept name"
+            "description": "The canonical laboratory concept name (or list of names)",
+            "anyOf": [
+                {
+                    "type": "string"
+                },
+                {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            ]
         }
     }
 }

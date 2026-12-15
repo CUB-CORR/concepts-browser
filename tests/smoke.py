@@ -185,10 +185,11 @@ with TestClient(app) as client:
     assert client.post("/concept/corr_v1/any_dialysis/drafts", headers=h, json={
         "source": "cub_hdp", "empty": True, "type": "bogus_type",
         "json": {"type": "bogus_type"}}).status_code == 400
-    # auto-generated types can't be drafted by hand
+    # medication is an authorable type (see tests/authored_medication_smoke.py), but its
+    # schema is closed: a field corr_vars does not read is refused
     assert client.post("/concept/corr_v1/any_dialysis/drafts", headers=h, json={
         "source": "cub_hdp", "empty": True, "type": "medication",
-        "json": {"type": "medication", "drug": "x"}}).status_code == 400
+        "json": {"type": "medication", "drug": "x", "dose": 1}}).status_code == 400
     # empty=true without a type is rejected
     assert client.post("/concept/corr_v1/any_dialysis/drafts", headers=h, json={
         "source": "cub_hdp", "empty": True, "json": ND_Z49}).status_code == 400

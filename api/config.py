@@ -107,9 +107,11 @@ class Settings(BaseSettings):
     # not move, a file it reads did, and a reader of the history has no other way to tell.
     file_sync_message: str = "Automated sync: a data file this definition reads was updated"
 
-    # Types that are generated programmatically from mapping files (see api/special_vars.py)
-    # rather than authored. Their configs are imported read-only and are never versioned or
-    # editable through the browser; the write API refuses drafts of these types.
+    # Types that are generated programmatically from mapping files (see api/special_vars.py).
+    # The configs the import writes of these types are read-only and are never versioned or
+    # editable through the browser, and their names cannot be reused for another concept. The
+    # types themselves stay authorable: a hand-written config of one (a drug class listing
+    # several drugs) is an ordinary, versioned definition — see `services.is_auto_generated`.
     auto_generated_types: list[str] = ["medication", "laboratory"]
     # Message stamped on the single (v1) config of every auto-generated variable, shown in
     # the UI in place of a real version/changelog.

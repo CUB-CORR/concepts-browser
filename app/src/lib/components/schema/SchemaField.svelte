@@ -33,9 +33,10 @@
 	const typeOf = (s: JsonSchema): string =>
 		Array.isArray(s.type) ? (s.type.find((t) => t !== "null") ?? "string") : (s.type ?? "");
 
+	const branches = $derived(schema.oneOf ?? schema.anyOf ?? []);
 	const kind = $derived.by(() => {
 		if (schema.const !== undefined) return "const";
-		if (Array.isArray(schema.oneOf)) return "oneOf";
+		if (branches.length) return "oneOf";
 		const t = typeOf(schema);
 		if (t === "boolean") return "boolean";
 		if (t === "integer" || t === "number") return "number";
@@ -48,26 +49,30 @@
 
 	const childPointer = (k: string | number) => `${pointer}/${k}`;
 
-	// --- oneOf branch handling ----------------------------------------------
+	// --- oneOf / anyOf branch handling -------------------------------------
+	// A union of shapes (e.g. `drug`: one name or a list of names) gets a shape picker; both
+	// keywords are edited the same way.
 	function branchMatches(branch: JsonSchema, v: unknown): boolean {
 		const t = typeOf(branch);
 		if (t === "array") return Array.isArray(v);
 		if (t === "object") return typeof v === "object" && v !== null && !Array.isArray(v);
+		if (t === "string") return typeof v === "string";
+		if (t === "integer" || t === "number") return typeof v === "number";
+		if (t === "boolean") return typeof v === "boolean";
 		return false;
 	}
 	let branchIdx = $state(0);
 	$effect(() => {
-		const i = (schema.oneOf ?? []).findIndex((b) => branchMatches(b, value));
+		const i = branches.findIndex((b) => branchMatches(b, value));
 		if (i >= 0) branchIdx = i;
 	});
 	function pickBranch(i: number) {
 		branchIdx = i;
-		const t = typeOf((schema.oneOf ?? [])[i]);
-		value = t === "array" ? [] : {};
+		value = defaultFor(branches[i]);
 	}
 	const branchLabel = (b: JsonSchema) => {
 		const t = typeOf(b);
-		return t === "array" ? "list" : t === "object" ? "detailed map" : t;
+		return t === "array" ? "list" : t === "object" ? "detailed map" : t === "string" ? "single" : t;
 	};
 
 	// --- enum array (chips) --------------------------------------------------
@@ -214,7 +219,7 @@
 		<div class="flex flex-col gap-3 rounded-md border p-3">
 			<div class="flex items-center gap-2 text-xs">
 				<span class="text-muted-foreground">Shape:</span>
-				{#each schema.oneOf ?? [] as branch, i (i)}
+				{#each branches as branch, i (i)}
 					<button type="button" onclick={() => pickBranch(i)}>
 						<Badge variant={branchIdx === i ? "default" : "outline"} class="cursor-pointer">
 							{branchLabel(branch)}
@@ -223,7 +228,7 @@
 				{/each}
 			</div>
 			<Self
-				schema={(schema.oneOf ?? [])[branchIdx] ?? {}}
+				schema={branches[branchIdx] ?? {}}
 				bind:value
 				label={label}
 				{pointer}
