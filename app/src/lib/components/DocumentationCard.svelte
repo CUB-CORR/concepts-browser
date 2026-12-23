@@ -13,13 +13,52 @@
 	import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
 	import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
 	import PencilIcon from "@lucide/svelte/icons/pencil";
-	import type { ConceptDetail } from "$lib/types";
+	import GitPullRequestIcon from "@lucide/svelte/icons/git-pull-request";
+	import GitPullRequestDraftIcon from "@lucide/svelte/icons/git-pull-request-draft";
+	import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
+	import SuggestChangeDialog from "$lib/components/SuggestChangeDialog.svelte";
+	import PatchView from "$lib/components/PatchView.svelte";
+	import Markdown from "$lib/components/docs/Markdown.svelte";
+	import type { DocNode } from "$lib/docs/types";
+	import type { ConceptDetail, DocSource } from "$lib/types";
 
 	let {
 		concept,
+		docSource,
+		docNodes = null,
 		canEdit,
 		canPublish,
-	}: { concept: ConceptDetail; canEdit: boolean; canPublish: boolean } = $props();
+	}: {
+		concept: ConceptDetail;
+		/** Where the documentation is maintained; undefined when that could not be found out. */
+		docSource: Promise<DocSource | undefined>;
+		/** `concept.doc_body`, parsed on the server. */
+		docNodes?: DocNode[] | null;
+		canEdit: boolean;
+		canPublish: boolean;
+	} = $props();
+
+	// With a documentation repository the file there is the source: edits go
+	// through pull requests, and an in-app edit would be overwritten on the next pull.
+	// Until the source is known (`undefined`), neither way of editing is offered.
+	let source = $state<DocSource | undefined>();
+	let sourceOf: number | undefined;
+	$effect(() => {
+		let current = true;
+		// A refresh of the same concept keeps the old answer until the new one is there:
+		// clearing it would take an open suggestion dialog, and its text, away.
+		if (sourceOf !== concept.id) {
+			source = undefined;
+			sourceOf = concept.id;
+		}
+		docSource.then((s) => {
+			if (current && s) source = s;
+		});
+		return () => {
+			current = false;
+		};
+	});
+	const inApp = $derived(source?.external === false);
 
 	const pinnedConcept = conceptContext();
 
@@ -41,12 +80,15 @@
 		STATUS_CLASS[s.toLowerCase()] ?? "bg-muted text-muted-foreground";
 
 	const hasContent = $derived(
-		Boolean(concept.doc_clinical || concept.doc_implementation || concept.doc_caveats),
+		Boolean(docNodes?.length || concept.doc_clinical || concept.doc_implementation || concept.doc_caveats),
 	);
 </script>
 
 <!-- Clinical documentation, stored on the concept itself. Editable in-app; deployments that
-     sync from Notion get in-app edits overwritten on the next reimport. -->
+     sync from Notion get in-app edits overwritten on the next reimport. Deployments with a
+     documentation repository (DOCS_REPO) change it through pull requests there, which can be
+     suggested here (DOCS_REPO_SUGGEST_TOKEN). The repository may be private, so nothing here
+     links to it: the open pull requests are shown with their diffs instead. -->
 <Card.Root class="bg-muted/40">
 	<Card.Header>
 		<Card.Title class="text-muted-foreground flex items-center gap-2 text-sm font-medium">
@@ -55,7 +97,11 @@
 				{#if concept.doc_status && !editing}
 					<Badge class={cn(statusClass(concept.doc_status))}>{concept.doc_status}</Badge>
 				{/if}
-				{#if (canEdit || canPublish) && !editing}
+				{#if source?.suggest && source.name}
+					{#key concept.id}
+						<SuggestChangeDialog conceptId={concept.id} name={source.name} />
+					{/key}
+				{:else if inApp && (canEdit || canPublish) && !editing}
 					<Button
 						variant="ghost"
 						size="sm"
@@ -104,7 +150,13 @@
 						/>
 					</div>
 				{/if}
-				{#if canEdit}
+				{#if canEdit && concept.doc_body != null}
+					<!-- Left over from a documentation repository the deployment no longer uses. -->
+					<div class="flex flex-col gap-1.5">
+						<Label for="doc-body">Documentation (Markdown)</Label>
+						<Textarea id="doc-body" name="body" rows={12} value={concept.doc_body} />
+					</div>
+				{:else if canEdit}
 					<div class="flex flex-col gap-1.5">
 						<Label for="doc-clinical">Clinical description</Label>
 						<Textarea id="doc-clinical" name="clinical" rows={4} value={concept.doc_clinical ?? ""} />
@@ -144,6 +196,13 @@
 			</form>
 		{:else}
 			<div class="flex flex-col gap-3">
+				{#if docNodes?.length}
+					<!-- Single line breaks are kept: much of the text was written as plain text. -->
+					<div class="flex flex-col gap-2 break-words [&_li]:whitespace-pre-line [&_p]:whitespace-pre-line">
+						<Markdown nodes={docNodes} />
+					</div>
+				{/if}
+
 				{#if concept.doc_caveats}
 					<div
 						class="flex gap-1.5 rounded-md border border-accent-mango/40 bg-accent-mango/10 px-2.5 py-2 text-xs text-accent-mango-fg dark:border-accent-mango/50 dark:bg-accent-mango/15 dark:text-accent-mango-fg-dark"
@@ -169,8 +228,47 @@
 
 				{#if !hasContent}
 					<p class="text-muted-foreground text-xs">
-						No documentation yet.{#if canEdit}{" "}Use Edit to add some.{/if}
+						No documentation yet.{#if inApp && canEdit}{" "}Use Edit to add some.{/if}
 					</p>
+				{/if}
+
+				{#if source?.pulls?.length}
+					<div class="flex flex-col gap-1">
+						<span class="text-muted-foreground text-xs font-medium">
+							Open pull {source.pulls.length === 1 ? "request" : "requests"}
+						</span>
+						<ul class="flex flex-col gap-1">
+							{#each source.pulls as pr (pr.number)}
+								<li class="rounded-md border text-xs">
+									<details class="group">
+										<summary class="hover:bg-muted flex cursor-pointer list-none items-start gap-1.5 rounded-md px-2.5 py-1.5 [&::-webkit-details-marker]:hidden">
+											{#if pr.draft}
+												<GitPullRequestDraftIcon class="text-muted-foreground mt-0.5 size-3.5 shrink-0" />
+											{:else}
+												<GitPullRequestIcon class="text-accent-green-fg dark:text-accent-green-fg-dark mt-0.5 size-3.5 shrink-0" />
+											{/if}
+											<span class="min-w-0 break-words">
+												<span class="font-medium">{pr.title}</span>
+												<span class="text-muted-foreground">
+													#{pr.number}{#if pr.suggested_by ?? pr.author}{" "}· {pr.suggested_by ?? pr.author}{/if}{#if pr.draft}{" "}· draft{/if}{#if pr.change && pr.change !== "modified"}{" "}· {pr.change}{/if}
+												</span>
+											</span>
+											<ChevronRightIcon class="mt-0.5 ml-auto size-3.5 shrink-0 transition-transform group-open:rotate-90" />
+										</summary>
+										<div class="flex flex-col gap-1.5 px-2.5 pt-1 pb-2">
+											{#if pr.patch}
+												<PatchView patch={pr.patch} />
+											{:else}
+												<p class="text-muted-foreground">This change cannot be shown here.</p>
+											{/if}
+										</div>
+									</details>
+								</li>
+							{/each}
+						</ul>
+					</div>
+				{:else if source?.pulls_error}
+					<p class="text-muted-foreground text-xs">Open pull requests could not be listed.</p>
 				{/if}
 
 				{#if concept.notion_url}

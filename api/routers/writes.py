@@ -4,7 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from .. import audit, mailer, services
+from .. import audit, git_docs, mailer, services
 from ..config import settings
 from ..db import get_db
 from ..deps import get_current_user, has_capability, require_capability
@@ -498,7 +498,7 @@ def _update_documentation(
     # copy wholesale. `notion_url` rides along because it renders with them, but it is not
     # editable here — it comes from the upstream export.
     return {f: getattr(concept, f) for f in DocumentationUpdate.model_fields} | {
-        "notion_url": concept.notion_url
+        "notion_url": git_docs.upstream_url(concept.notion_url)
     }
 
 
@@ -676,6 +676,6 @@ def update_documentation(
     Partial: only the fields present in the body change; an explicit null clears a field.
     The text fields need `can_edit`; `doc_status` needs `can_publish` (a plain workflow
     flip, deliberately not tracked in the audit log). Deployments syncing documentation
-    from Notion should expect these edits to be overwritten by the next reimport.
+    from Notion or a Git repository should expect these edits to be overwritten by the next reimport.
     """
     return _update_documentation(db, _by_name(db, taxonomy, name), body, user)
